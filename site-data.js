@@ -19,7 +19,7 @@ Whether it’s crafting sharp, high-energy edits, fine-tuning visual storytellin
   skills: [
     ["Editing",   "I am Proficient in DaVinci Resolve and Sound designing, Basics of After Effects. I Cater videos to the liking of the client and the story"],
     ["Writing",   "I mostly write short films, but I also have Experience in writing promotional reels and Advertisements."],
-    ["Directing", "I have a deep understanding conceptualizing visual hooks, structure narratives, and shape tone to keep audiences engaged."],
+    ["Directing", "I have a deep understanding conceptualizing visual hooks, structuring narratives, and shaping the tone to keep audiences engaged."],
     ["Shooting",  "I have deep knowledge of Framing, visual composition, and capturing crisp, high-quality footage tailored for post-production workflows."]
   ],
   // The filter buttons on the Work page, in this order. Every project's "roles" must use these exact words.

@@ -42,6 +42,9 @@ function cards(list){
 if(document.querySelector("[data-cards]")){
   // case studies live in case-studies.js (keyed by project title) or inside site-data.js
   const cs = document.createElement("script"); cs.src = "case-studies.js"; document.head.appendChild(cs);
+  // optional client "Projects" tab (projects-data.js + projects.js)
+  const loadJS = src => new Promise(r => { const t = document.createElement("script"); t.src = src; t.onload = () => r(true); t.onerror = () => r(false); document.head.appendChild(t); });
+  loadJS("projects-data.js").then(ok => ok && loadJS("projects.js"));
   const norm = t => String(t).toLowerCase().replace(/[^a-z0-9]/g, "");
   const findCase = p => {
     if(typeof CASE_STUDIES === "undefined") return {};

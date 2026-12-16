@@ -42,27 +42,88 @@
         chunk.forEach(v => { v.vertical = !!shape[v.id]; });
       } catch(e) {}
     }
-    const out = items.map(v => ({ title: v.title, src: `https://www.youtube.com/embed/${v.id}?autoplay=1&rel=0`, thumb: v.thumb, vertical: v.vertical }));
+    const out = items.map(v => ({ id: v.id, title: v.title, src: embedOf(v.id), thumb: v.thumb, vertical: v.vertical }));
     try { sessionStorage.setItem(ck, JSON.stringify({ t: Date.now(), v: out })); } catch(e) {}
     return out;
   }
+  const embedOf = id => `https://www.youtube.com/embed/${id}?rel=0&playsinline=1`;
+  const cached = (k, v) => { try { if(v === undefined){ const c = JSON.parse(sessionStorage.getItem(k) || "null"); return c && Date.now() - c.t < 10 * 60 * 1000 ? c.v : null; }
+    sessionStorage.setItem(k, JSON.stringify({ t: Date.now(), v })); } catch(e) { return null; } };
+  const timeout = (pr, ms, val) => Promise.race([pr, new Promise(r => setTimeout(() => r(val), ms))]);
+
+  /* Without a key: YouTube's own player can list a playlist's videos. A hidden player loads the playlist,
+     hands over the list of video ids, and is removed. Nothing plays and nothing is shown. */
+  let ytApi = null;
+  const loadYT = () => ytApi || (ytApi = new Promise((res, rej) => {
+    if(window.YT && window.YT.Player) return res(window.YT);
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { if(prev) prev(); res(window.YT); };
+    const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api";
+    s.onerror = () => rej(new Error("player script didn't load")); document.head.appendChild(s);
+    setTimeout(() => rej(new Error("player script timed out")), 12000);
+  }));
+  const idsFromPlayer = id => loadYT().then(YT => new Promise((res, rej) => {
+    const host = document.createElement("div");
+    host.setAttribute("aria-hidden", "true");
+    host.style.cssText = "position:fixed;left:-10000px;top:0;width:320px;height:180px;opacity:0;pointer-events:none";
+    const inner = document.createElement("div"); host.appendChild(inner); document.body.appendChild(host);
+    let done = false, pl = null, poll = null;
+    const fin = (v, e) => { if(done) return; done = true; clearInterval(poll); try { pl && pl.destroy(); } catch(_) {} host.remove(); v ? res(v) : rej(e); };
+    const grab = () => { try { const l = pl.getPlaylist && pl.getPlaylist(); if(l && l.length) { fin(l.slice()); return true; } } catch(_) {} return false; };
+    pl = new YT.Player(inner, { width: 320, height: 180, playerVars: { listType: "playlist", list: id, autoplay: 0, mute: 1, rel: 0 },
+      events: {
+        onReady: () => { if(grab()) return; let n = 0;
+          poll = setInterval(() => { if(grab()) return; n++;
+            if(n === 4) try { pl.cuePlaylist({ listType: "playlist", list: id }); } catch(_) {}
+            if(n > 40) fin(null, new Error("playlist came back empty")); }, 250); },
+        onStateChange: grab,
+        onError: () => { if(!grab()) fin(null, new Error("player error")); }
+      } });
+    setTimeout(() => fin(null, new Error("timed out")), 15000);
+  }));
+  // a video's title, from YouTube's public oEmbed (falls back to noembed.com, then to "Video 3" and so on)
+  const titleOf = vid => {
+    const u = encodeURIComponent("https://www.youtube.com/watch?v=" + vid);
+    return timeout(fetch("https://www.youtube.com/oembed?format=json&url=" + u).then(r => r.ok ? r.json() : Promise.reject()).then(d => d.title || "")
+      .catch(() => fetch("https://noembed.com/embed?url=" + u).then(r => r.json()).then(d => d.title || "")).catch(() => ""), 6000, "");
+  };
+  // private or deleted videos have no real thumbnail (YouTube sends a tiny grey one), so they are left out
+  const hasThumb = vid => timeout(new Promise(r => { const im = new Image();
+    im.onload = () => r(im.naturalWidth > 120); im.onerror = () => r(false); im.src = `https://i.ytimg.com/vi/${vid}/mqdefault.jpg`; }), 5000, true);
+  async function keylessPlaylist(id){
+    const ck = "yt-ids-" + id, c = cached(ck); if(c) return c;
+    const ids = [...new Set(await idsFromPlayer(id))];
+    const ok = await Promise.all(ids.map(hasThumb));
+    const out = ids.filter((v, i) => ok[i]).map((v, i) => ({ id: v, title: "", src: embedOf(v), thumb: `https://i.ytimg.com/vi/${v}/hqdefault.jpg`, vertical: false }));
+    if(out.length) cached(ck, out);
+    return out;
+  }
+
   // the playlist's own thumbnail (the one YouTube shows for it); works without a key
   const playlistThumb = id => !id ? Promise.resolve("") : Promise.race([
     fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/playlist?list=" + id))
       .then(r => r.ok ? r.json() : {}).then(d => d.thumbnail_url || "").catch(() => ""),
     new Promise(r => setTimeout(() => r(""), 6000))
   ]);
-  const manualVideos = p => (p.videos || []).map(v => { const x = parseVideo(v.video); return { title: v.title || "Video", src: x ? x.embed : "", thumb: v.thumb || (x && x.thumb) || "", vertical: v.format === "vertical" }; });
-  // result: { mode: "list", videos: [...] }  or  { mode: "embed", src } (YouTube's own playlist player, used without a key)
+  const manualVideos = p => (p.videos || []).map(v => { const x = parseVideo(v.video); return { title: v.title || "", src: x ? noAutoplay(x.embed) : "", thumb: v.thumb || (x && x.thumb) || "", vertical: v.format === "vertical" }; });
+  // result: { mode: "list", videos: [...] }, or as a last resort { mode: "embed", src } (YouTube's own playlist player)
   const load = p => p._load || (p._load = (async () => {
     const id = listId(p.playlist);
     if(id && KEY){
       try { const v = await fetchPlaylist(id); if(v.length) return { mode: "list", videos: v }; }
-      catch(e){ console.warn("Clients tab: couldn't read the playlist for " + p.client + " (" + e.message + "). Showing YouTube's playlist player instead."); }
+      catch(e){ console.warn("Clients tab: couldn't read the playlist for " + p.client + " with the key (" + e.message + ")."); }
     }
-    if(id) return { mode: "embed", src: `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(id)}&autoplay=1&rel=0` };
+    if(id){
+      try { const v = await keylessPlaylist(id); if(v.length) return { mode: "list", videos: v }; }
+      catch(e){ console.warn("Clients tab: couldn't list the playlist for " + p.client + " (" + e.message + "). Showing YouTube's playlist player instead."); }
+      return { mode: "embed", src: `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(id)}&rel=0` };
+    }
     return { mode: "list", videos: manualVideos(p) };
   })());
+  const noAutoplay = u => u.replace(/([?&])autoplay=1(&|$)/, (m, a, b) => b ? a : "").replace(/[?&]$/, "");
+  // fill in missing titles one by one, then tell whoever is listening
+  const fillTitles = (videos, onTitle) => videos.forEach((v, k) => { if(v.title || !v.id) return;
+    titleOf(v.id).then(t => { if(t){ v.title = t; onTitle(k); } }); });
 
   /* ---------- tabs: Work | Clients, with a pill that glides between them ---------- */
   const tabs = document.createElement("div");
@@ -87,6 +148,7 @@
     movePill();
     filters.hidden = on; count.hidden = on; grid.hidden = on; pgrid.hidden = !on;
     if(!first && !reduce){ const g = on ? pgrid : grid; g.classList.remove("swap"); void g.offsetWidth; g.classList.add("swap"); }
+    if(on) loadCards();
     if(sub && (!on || subProjects)) sub.textContent = on ? subProjects : subWork;
     try { history.replaceState(null, "", on ? "#clients" : location.pathname + location.search); } catch(e) {}
   };
@@ -104,27 +166,35 @@
     <div class="pcover${p.cover ? "" : " loading"}" style="${bg(p.cover)}"><span class="skel" aria-hidden="true"></span><b class="pph"></b><em class="pcount" hidden></em></div>
     <h3>${esc(p.client)}</h3><p class="pline">${esc(p.tagline || "")}</p>
     <p class="tags">${(p.highlights || []).slice(0, 3).map(h => `<span>${esc(h)}</span>`).join("")}</p></button>`).join("");
-  P.forEach((p, i) => Promise.all([load(p), p.cover ? "" : playlistThumb(listId(p.playlist))]).then(([r, pthumb]) => {
-    const c = pgrid.querySelector(`.pcard[data-i="${i}"] .pcover`), badge = c.querySelector(".pcount");
-    const n = r.mode === "list" ? r.videos.length : 0;
-    badge.textContent = r.mode === "embed" ? "Playlist" : `${n} video${n === 1 ? "" : "s"}`;
-    badge.hidden = r.mode === "list" && !n;
-    const u = p.cover || pthumb || (n ? r.videos[0].thumb : "");
-    if(u) c.style.backgroundImage = `url('${u.replace(/'/g, "%27")}')`;
-    else c.querySelector(".pph").textContent = (p.client || "")[0] || "";
-    c.classList.remove("loading");
-  }));
+  const coverEl = i => pgrid.querySelector(`.pcard[data-i="${i}"] .pcover`);
+  const setCover = (i, u) => { const c = coverEl(i); c.style.backgroundImage = `url('${u.replace(/'/g, "%27")}')`; c.classList.remove("loading"); };
+  P.forEach((p, i) => { if(!p.cover) playlistThumb(listId(p.playlist)).then(u => { if(u && coverEl(i).classList.contains("loading")) setCover(i, u); }); });
+  let cardsLoaded = false;
+  const loadCards = () => { if(cardsLoaded) return; cardsLoaded = true;
+    P.forEach((p, i) => load(p).then(r => {
+      const c = coverEl(i), badge = c.querySelector(".pcount");
+      const n = r.mode === "list" ? r.videos.length : 0;
+      badge.textContent = r.mode === "embed" ? "Playlist" : `${n} video${n === 1 ? "" : "s"}`;
+      badge.hidden = r.mode === "list" && !n;
+      if(c.classList.contains("loading")){
+        if(n && r.videos[0].thumb) setCover(i, r.videos[0].thumb);
+        else { c.querySelector(".pph").textContent = (p.client || "")[0] || ""; c.classList.remove("loading"); }
+      }
+    }));
+  };
 
   /* ---------- popup: playlist under the player, case study opens on the right ---------- */
   document.body.insertAdjacentHTML("beforeend",
    `<dialog id="pdlg" aria-labelledby="pt"><div class="pop">
-      <div class="main"><div class="vid" id="pvid"></div><div class="plist" id="plist"></div>
-        <div class="info"><button class="x" id="pclose">Close</button><p class="pnow" id="pnow"></p><h3 id="pt"></h3><p class="meta" id="pm"></p><p id="pd"></p>
-          <div class="info-actions"><button class="btn" id="pmore-btn" aria-expanded="false" aria-controls="pmorein" hidden>Know more about this</button></div></div></div>
+      <div class="main">
+        <div class="stage"><div class="vid" id="pvid"></div><div class="plist" id="plist" aria-label="Videos in this project"></div>
+          <div class="vcap"><div class="vcap-t" id="pcap"><p class="vtitle" id="pvt"></p><p class="vnum" id="pvn"></p></div>
+            <button class="btn" id="pmore-btn" aria-expanded="false" aria-controls="pmorein" hidden>Know more about this</button></div></div>
+        <div class="info"><button class="x" id="pclose">Close</button><h3 id="pt"></h3><p class="meta" id="pm"></p><p id="pd"></p></div></div>
       <div class="more" id="pmore"><div class="more-in cs" id="pmorein"></div></div>
     </div></dialog>`);
   const dlg = $("pdlg"), btn = $("pmore-btn");
-  let cur = 0, vids = [], openToken = 0;
+  let cur = 0, curV = 0, vids = [], openToken = 0;
   const setExpanded = on => {
     dlg.classList.toggle("expanded", on);
     btn.textContent = on ? "Show less" : "Know more about this";
@@ -146,12 +216,16 @@
       (c.quote && c.quote.text ? `<blockquote class="quote"><p>“${esc(c.quote.text)}”</p><cite>${esc(c.quote.by || "")}</cite></blockquote>` : "");
   };
   const skelOnly = box => { box.className = "vid"; box.innerHTML = `<div class="skel" aria-hidden="true"><i class="sk-play"></i><i class="sk-bar"></i><i class="sk-bar s"></i></div>`; };
-  const play = vi => {
-    const v = vids[vi]; if(!v) return;
+  const nameOf = k => vids[k].title || `Video ${k + 1}`;
+  const caption = k => { $("pvt").textContent = nameOf(k); $("pvn").textContent = `Video ${k + 1} of ${vids.length}`; };
+  const withAutoplay = u => u + (u.includes("?") ? "&" : "?") + "autoplay=1";
+  // nothing plays by itself: the first video waits in the player, and a visitor picks what to watch
+  const play = (vi, start) => {
+    const v = vids[vi]; if(!v) return; curV = vi;
     $("pvid").className = "vid" + (v.vertical ? " v" : "");
-    mountVideo($("pvid"), v.src, v.title, "This video can't be played here.");
-    $("plist").querySelectorAll("button").forEach((b, i) => b.classList.toggle("on", i === vi));
-    $("pnow").textContent = `Now playing: ${v.title} (${vi + 1} of ${vids.length})`;
+    mountVideo($("pvid"), v.src ? (start ? withAutoplay(v.src) : v.src) : "", nameOf(vi), "This video can't be played here.");
+    $("plist").querySelectorAll("button").forEach((b, i) => { b.classList.toggle("on", i === vi); b.setAttribute("aria-current", String(i === vi)); });
+    caption(vi);
   };
   const open = i => {
     const p = P[i], token = ++openToken; cur = i; vids = [];
@@ -165,25 +239,32 @@
     skelOnly($("pvid"));
     $("plist").hidden = false; $("plist").className = "plist";
     $("plist").innerHTML = Array.from({length: 4}, () => `<span class="pthumb sk" aria-hidden="true"></span>`).join("");
-    $("pnow").textContent = ""; $("pnow").hidden = false;
+    $("pvt").textContent = ""; $("pvn").textContent = ""; $("pcap").hidden = false; curV = 0;
     dlg.showModal(); dlg.scrollTo(0, 0);
     load(p).then(r => {
       if(token !== openToken || !dlg.open) return;
       if(r.mode === "embed"){
-        $("plist").hidden = true; $("pnow").hidden = true;
+        $("plist").hidden = true; $("pcap").hidden = true;
         mountVideo($("pvid"), r.src, p.client + " playlist");
         return;
       }
       vids = r.videos;
-      $("plist").innerHTML = vids.map((v, k) => `<button class="pthumb" style="--i:${k};${bg(v.thumb)}" data-v="${k}" aria-label="Play ${esc(v.title)}" title="${esc(v.title)}"><span>${v.thumb ? "" : k + 1}</span></button>`).join("");
+      $("plist").innerHTML = vids.map((v, k) => `<button class="pthumb" style="--i:${k};${bg(v.thumb)}" data-v="${k}" aria-label="Play ${esc(nameOf(k))}" title="${esc(nameOf(k))}"><span>${v.thumb ? "" : k + 1}</span></button>`).join("");
       $("plist").classList.add("in");
       $("plist").hidden = vids.length < 2;
-      if(vids.length) play(0);
-      else { mountVideo($("pvid"), "", "", "Videos coming soon."); $("pnow").hidden = true; }
+      if(vids.length) play(0, false);
+      else { mountVideo($("pvid"), "", "", "Videos coming soon."); $("pcap").hidden = true; }
+      const list = vids;
+      fillTitles(list, k => {
+        if(list !== vids) return;
+        const b = $("plist").querySelector(`[data-v="${k}"]`);
+        if(b){ b.title = nameOf(k); b.setAttribute("aria-label", "Play " + nameOf(k)); }
+        if(k === curV) caption(k);
+      });
     });
   };
   pgrid.addEventListener("click", e => { const c = e.target.closest(".pcard"); if(c) open(+c.dataset.i); });
-  $("plist").addEventListener("click", e => { const b = e.target.closest("button"); if(b) play(+b.dataset.v); });
+  $("plist").addEventListener("click", e => { const b = e.target.closest("button"); if(b) play(+b.dataset.v, true); });
   btn.onclick = () => {
     const on = !dlg.classList.contains("expanded");
     setExpanded(on); $("pmorein").scrollTop = 0;

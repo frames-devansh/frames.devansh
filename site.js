@@ -31,6 +31,19 @@ function mountVideo(box, src, title, emptyMsg){
   const go = () => { if(done || !box.contains(f)) return; done = true; setTimeout(() => box.classList.add("ready"), Math.max(0, 450 - (Date.now() - t0))); };
   f.addEventListener("load", go); setTimeout(go, 4000);
 }
+// the round close button: sits just outside the popup's top-right corner (inside it on narrow screens)
+function placeX(dlg){
+  const x = dlg.querySelector(".xclose"); if(!x) return;
+  const fit = () => { if(!dlg.open) return;
+    const r = dlg.getBoundingClientRect(), s = x.offsetWidth || 40, out = innerWidth - r.right >= s + 22;
+    x.style.left = (out ? r.right + 12 : r.right - s - 12) + "px";
+    x.style.top = (out ? r.top : r.top + 12) + "px"; };
+  if(window.ResizeObserver) new ResizeObserver(fit).observe(dlg);
+  addEventListener("resize", fit);
+  dlg.addEventListener("transitionend", fit);
+  dlg.addEventListener("animationend", e => { if(e.target === dlg) fit(); });
+  return fit;
+}
 function closePop(dlg){
   if(!dlg.open || dlg.classList.contains("closing")) return;
   if(matchMedia("(prefers-reduced-motion: reduce)").matches){ dlg.close(); return; }
@@ -80,13 +93,13 @@ if(document.querySelector("[data-cards]")){
   const hasCase = c => !!(c.facts.length || c.story.length || c.challenges.length);
 
   document.body.insertAdjacentHTML("beforeend",
-   `<dialog id="dlg" aria-labelledby="dt"><div class="pop">
+   `<dialog id="dlg" aria-labelledby="dt"><button class="xclose" id="close" aria-label="Close"><i></i><i></i></button><div class="pop">
       <div class="main"><div class="vid" id="vid"></div>
-        <div class="info"><button class="x" id="close">Close</button><h3 id="dt"></h3><p class="meta" id="dm"></p><p id="db"></p>
+        <div class="info"><h3 id="dt"></h3><p class="meta" id="dm"></p><p id="db"></p>
           <div class="info-actions"><button class="btn" id="more-btn" aria-expanded="false" aria-controls="morein" hidden>Know more about this</button></div></div></div>
       <div class="more" id="more"><div class="more-in cs" id="morein"></div></div>
     </div></dialog>`);
-  const dlg = $("dlg"), btn = $("more-btn");
+  const dlg = $("dlg"), btn = $("more-btn"); const fitX = placeX(dlg);
   const setExpanded = on => {
     dlg.classList.toggle("expanded", on);
     btn.textContent = on ? "Show less" : "Know more about this";
@@ -110,7 +123,7 @@ if(document.querySelector("[data-cards]")){
     $("morein").innerHTML = hasCase(c) ? caseHTML(p, c) : "";
     btn.hidden = !hasCase(c);
     setExpanded(false);
-    dlg.showModal(); dlg.scrollTo(0, 0);
+    dlg.showModal(); dlg.scrollTo(0, 0); fitX();
   };
   btn.onclick = () => {
     const on = !dlg.classList.contains("expanded");

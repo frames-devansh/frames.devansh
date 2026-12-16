@@ -185,15 +185,15 @@
 
   /* ---------- popup: playlist under the player, case study opens on the right ---------- */
   document.body.insertAdjacentHTML("beforeend",
-   `<dialog id="pdlg" aria-labelledby="pt"><div class="pop">
+   `<dialog id="pdlg" aria-labelledby="pt"><button class="xclose" id="pclose" aria-label="Close"><i></i><i></i></button><div class="pop">
       <div class="main">
         <div class="stage"><div class="vid" id="pvid"></div><div class="plist" id="plist" aria-label="Videos in this project"></div>
           <div class="vcap"><div class="vcap-t" id="pcap"><p class="vtitle" id="pvt"></p><p class="vnum" id="pvn"></p></div>
             <button class="btn" id="pmore-btn" aria-expanded="false" aria-controls="pmorein" hidden>Know more about this</button></div></div>
-        <div class="info"><button class="x" id="pclose">Close</button><h3 id="pt"></h3><p class="meta" id="pm"></p><p id="pd"></p></div></div>
+        <div class="info"><h3 id="pt"></h3><p class="meta" id="pm"></p><p id="pd"></p></div></div>
       <div class="more" id="pmore"><div class="more-in cs" id="pmorein"></div></div>
     </div></dialog>`);
-  const dlg = $("pdlg"), btn = $("pmore-btn");
+  const dlg = $("pdlg"), btn = $("pmore-btn"), fitX = placeX(dlg);
   let cur = 0, curV = 0, vids = [], openToken = 0;
   const setExpanded = on => {
     dlg.classList.toggle("expanded", on);
@@ -240,7 +240,7 @@
     $("plist").hidden = false; $("plist").className = "plist";
     $("plist").innerHTML = Array.from({length: 4}, () => `<span class="pthumb sk" aria-hidden="true"></span>`).join("");
     $("pvt").textContent = ""; $("pvn").textContent = ""; $("pcap").hidden = false; curV = 0;
-    dlg.showModal(); dlg.scrollTo(0, 0);
+    dlg.showModal(); dlg.scrollTo(0, 0); fitX();
     load(p).then(r => {
       if(token !== openToken || !dlg.open) return;
       if(r.mode === "embed"){

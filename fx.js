@@ -3,7 +3,7 @@
    STRENGTH: how far a button follows the mouse (0.2 = 20% of the distance). MAX: the most it moves, in pixels. */
 (function(){
   const STRENGTH = 0.22, MAX = 7, REACH = 26;
-  const TARGETS = ".glow-btn,.btn,.filters button,.x,nav a,.ul-link,.social a";
+  const TARGETS = ".glow-btn,.btn,.filters button,.x,.xclose,nav a,.ul-link,.social a";
   if(!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
   if(matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   if(window.__fxMagnetic) return; window.__fxMagnetic = true;

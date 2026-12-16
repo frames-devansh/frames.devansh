@@ -12,12 +12,31 @@ document.title = (page === "home" ? "" : document.body.dataset.title + " | ") + 
 document.head.insertAdjacentHTML("beforeend", '<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500&display=swap" rel="stylesheet">');
 document.head.insertAdjacentHTML("beforeend", '<link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="favicon.png">');
 if(!document.querySelector('script[src*="scrollbar.js"]')){ const sb = document.createElement("script"); sb.src = "scrollbar.js"; document.body.appendChild(sb); }
+if(!document.querySelector('script[src*="fx.js"]')){ const fx = document.createElement("script"); fx.src = "fx.js"; document.body.appendChild(fx); }
 
 // shared header + footer
 const links = [["home","index.html","Home"],["work","work.html","Work"],["about","about.html","About"],["contact","contact.html","Contact"]];
 $("nav").innerHTML = `<a class="brand" href="index.html">${esc(SITE.name)}</a><div>` +
   links.map(([k,h,l]) => `<a href="${h}"${k===page?' aria-current="page"':''}>${l}</a>`).join("") + `</div>`;
 $("foot").textContent = `© ${new Date().getFullYear()} ${SITE.name}. ${SITE.location}.`;
+
+// popups: skeleton handoff for the video, and a soft close
+// mountVideo shows a shimmering placeholder until the player has loaded, then wipes it away to reveal the video.
+function mountVideo(box, src, title, emptyMsg){
+  box.classList.remove("ready");
+  if(!src){ box.innerHTML = `<p>${esc(emptyMsg || "No video yet.")}</p>`; box.classList.add("ready"); return; }
+  box.innerHTML = `<div class="skel" aria-hidden="true"><i class="sk-play"></i><i class="sk-bar"></i><i class="sk-bar s"></i></div>` +
+    `<iframe src="${esc(src)}" title="${esc(title)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
+  const f = box.querySelector("iframe"), t0 = Date.now(); let done = false;
+  const go = () => { if(done || !box.contains(f)) return; done = true; setTimeout(() => box.classList.add("ready"), Math.max(0, 450 - (Date.now() - t0))); };
+  f.addEventListener("load", go); setTimeout(go, 4000);
+}
+function closePop(dlg){
+  if(!dlg.open || dlg.classList.contains("closing")) return;
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches){ dlg.close(); return; }
+  dlg.classList.add("closing");
+  setTimeout(() => { dlg.classList.remove("closing"); dlg.close(); }, 200);
+}
 
 // video + cards
 function parseVideo(url){
@@ -73,7 +92,7 @@ if(document.querySelector("[data-cards]")){
     btn.textContent = on ? "Show less" : "Know more about this";
     btn.setAttribute("aria-expanded", String(on));
   };
-  const shut = () => dlg.close();
+  const shut = () => closePop(dlg);
   const meta = p => [sortRoles(p).join(" · "), p.client, p.year].filter(Boolean).join("  |  ");
   const caseHTML = (p, c) => {
     const facts = [["Role", sortRoles(p).join(", ")], ["Client", p.client], ["Year", p.year], ...c.facts].filter(f => f[1]);
@@ -86,8 +105,7 @@ if(document.querySelector("[data-cards]")){
   };
   const openVideo = i => {
     const p = SITE.projects[i], v = parseVideo(p.video), c = caseOf(p);
-    $("vid").innerHTML = v ? `<iframe src="${esc(v.embed)}" title="${esc(p.title)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
-      : `<p>No video yet. Add a YouTube or Vimeo link to this project in site-data.js.</p>`;
+    mountVideo($("vid"), v && v.embed, p.title, "No video yet. Add a YouTube or Vimeo link to this project in site-data.js.");
     $("dt").textContent = p.title; $("dm").textContent = meta(p); $("db").textContent = c.blurb || "";
     $("morein").innerHTML = hasCase(c) ? caseHTML(p, c) : "";
     btn.hidden = !hasCase(c);
@@ -105,6 +123,7 @@ if(document.querySelector("[data-cards]")){
   };
   $("close").onclick = shut;
   dlg.addEventListener("click", e => { if(e.target === dlg) shut(); });
+  dlg.addEventListener("cancel", e => { e.preventDefault(); shut(); });
   dlg.addEventListener("close", () => { $("vid").innerHTML = ""; setExpanded(false); });
   document.addEventListener("click", e => { const c = e.target.closest(".card"); if(c) openVideo(c.dataset.i); });
 }

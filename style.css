@@ -115,14 +115,6 @@ dialog.expanded .more-in{opacity:1}
 
 .vid{max-height:62vh}
 
-/* ===== Work | Projects tabs ===== */
-.tabs{display:flex;gap:28px;margin:4px 0 22px;border-bottom:1px solid var(--line)}
-.tabs button{all:unset;box-sizing:border-box;cursor:pointer;position:relative;padding:10px 0;font:500 13px var(--b);letter-spacing:.18em;text-transform:uppercase;color:var(--mute);transition:color .2s}
-.tabs button::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--hi);transform:scaleX(0);transform-origin:left;transition:transform .35s ease}
-.tabs button:hover,.tabs button.on{color:var(--fg)}
-.tabs button:hover::after,.tabs button.on::after{transform:scaleX(1)}
-.tabs button:focus-visible{outline:2px solid var(--hi);outline-offset:4px}
-
 /* ===== client cards ===== */
 .pcard{all:unset;box-sizing:border-box;cursor:pointer;display:block;position:relative;transition:transform .35s cubic-bezier(.2,.7,.2,1)}
 .pcover{aspect-ratio:16/9;position:relative;overflow:hidden;border-radius:14px;border:1px solid var(--line);background:var(--card) center/cover;display:grid;place-items:center;transition:box-shadow .35s,border-color .35s}
@@ -151,4 +143,59 @@ ul.deliv li::before{content:"";position:absolute;left:0;top:.8em;width:8px;heigh
 .quote{margin-top:28px;padding-left:16px;border-left:2px solid var(--hi)}
 .quote p{font:500 17px/1.5 var(--d);color:var(--fg)}
 .quote cite{display:block;margin-top:8px;font:500 12px var(--b);font-style:normal;letter-spacing:.15em;text-transform:uppercase;color:var(--mute)}
-@media(prefers-reduced-motion:reduce){.pcard,.tabs button::after,.pthumb{transition:none}.pcard:hover{transform:none}}
+@media(prefers-reduced-motion:reduce){.pcard,.pthumb{transition:none}.pcard:hover{transform:none}}
+
+/* ===== Work | Clients tabs: a pill glides to the tab you pick ===== */
+.tabs{position:relative;display:inline-flex;gap:4px;padding:5px;margin:6px 0 26px;border:1px solid var(--line);border-radius:99px;background:oklch(0.14 0.01 260 / .55)}
+.tabs button{all:unset;box-sizing:border-box;cursor:pointer;position:relative;z-index:1;padding:12px 32px;border-radius:99px;font:600 15px var(--b);letter-spacing:.2em;text-transform:uppercase;color:var(--mute);transition:color .3s}
+.tabs button:hover,.tabs button.on{color:var(--fg)}
+.tabs button:focus-visible{outline:2px solid var(--hi);outline-offset:3px}
+.tpill{position:absolute;top:5px;bottom:5px;left:0;width:0;border-radius:99px;border:1px solid var(--hi);background:oklch(0.62 0.17 260 / .16);box-shadow:0 0 26px -6px var(--hi);pointer-events:none}
+.tabs.ready .tpill{transition:transform .5s cubic-bezier(.3,1.25,.45,1),width .5s cubic-bezier(.3,1.25,.45,1)}
+@media(max-width:560px){.tabs button{padding:11px 24px;font-size:14px;letter-spacing:.16em}}
+.grid.swap{animation:fx-rise .45s cubic-bezier(.2,.8,.2,1)}
+
+/* ===== popups: open and close ===== */
+dialog[open]{animation:fx-pop-in .42s cubic-bezier(.2,.9,.25,1)}
+dialog[open]::backdrop{animation:fx-fade .3s ease}
+dialog.closing{animation:fx-pop-out .2s ease forwards}
+dialog.closing::backdrop{animation:fx-fade .2s ease reverse forwards}
+dialog[open] .info>:not(.x){animation:fx-rise .5s cubic-bezier(.2,.8,.2,1) both}
+dialog[open] .info>:nth-child(3){animation-delay:.08s}dialog[open] .info>:nth-child(4){animation-delay:.13s}
+dialog[open] .info>:nth-child(5){animation-delay:.18s}dialog[open] .info>:nth-child(6){animation-delay:.23s}
+@keyframes fx-pop-in{from{opacity:0;transform:translateY(14px) scale(.965)}}
+@keyframes fx-pop-out{to{opacity:0;transform:scale(.97)}}
+@keyframes fx-fade{from{opacity:0}}
+@keyframes fx-rise{from{opacity:0;transform:translateY(10px)}}
+
+/* ===== skeleton handoff: a shimmering placeholder that wipes away once the video has loaded ===== */
+.vid{position:relative;overflow:hidden}
+.vid iframe{position:relative;opacity:0;transition:opacity .45s ease .15s}
+.vid.ready iframe{opacity:1}
+.skel{position:absolute;inset:0;z-index:2;overflow:hidden;background:oklch(0.15 0.012 260);clip-path:inset(0 0 0 0);pointer-events:none;
+transition:clip-path .7s cubic-bezier(.65,0,.25,1),opacity .25s ease .55s}
+.skel::after,.pthumb.sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);animation:fx-shimmer 1.4s ease-in-out infinite;
+background:linear-gradient(100deg,transparent 30%,oklch(0.62 0.17 260 / .12) 45%,oklch(1 0 0 / .07) 50%,transparent 65%)}
+.vid.ready .skel,.pcover:not(.loading) .skel{clip-path:inset(0 0 0 100%);opacity:0}
+.sk-play{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:oklch(0.22 0.015 260)}
+.sk-bar{position:absolute;left:24px;bottom:30px;height:12px;width:38%;border-radius:99px;background:oklch(0.22 0.015 260)}
+.sk-bar.s{bottom:52px;width:22%}
+@keyframes fx-shimmer{to{transform:translateX(100%)}}
+.pcover .skel{border-radius:inherit}
+.pph:empty{display:none}
+.pthumb.sk{position:relative;overflow:hidden;cursor:default;background:oklch(0.15 0.012 260);border-color:transparent}
+.plist.in .pthumb{animation:fx-rise .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 60ms)}
+
+/* ===== client case study: results ===== */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:14px}
+.stats div{padding:16px 18px;border:1px solid var(--line);border-radius:12px}
+.stats dt{font:700 30px/1.05 var(--d);color:var(--fg)}
+.stats dd{margin-top:6px;color:var(--silver);font-size:14px;line-height:1.45}
+
+@media(prefers-reduced-motion:reduce){
+  .tabs.ready .tpill,.vid iframe,.skel{transition:none}
+  dialog[open],dialog[open]::backdrop,dialog.closing,dialog.closing::backdrop,dialog[open] .info>*,.grid.swap,.plist.in .pthumb,.skel::after,.pthumb.sk::after{animation:none}
+}
+
+/* video sits centred in the popup, with black on both sides when the screen is short */
+.main .vid{margin-inline:auto;box-shadow:0 0 0 100vmax #000;clip-path:inset(0 -100vmax)}

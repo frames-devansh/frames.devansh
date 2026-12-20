@@ -62,43 +62,16 @@
     s.onerror = () => rej(new Error("player script didn't load")); document.head.appendChild(s);
     setTimeout(() => rej(new Error("player script timed out")), 12000);
   }));
-  const idsFromPlayer = id => loadYT().then(YT => new Promise((res, rej) => {
-    const host = document.createElement("div");
-    host.setAttribute("aria-hidden", "true");
-    host.style.cssText = "position:fixed;left:-10000px;top:0;width:320px;height:180px;opacity:0;pointer-events:none";
-    const inner = document.createElement("div"); host.appendChild(inner); document.body.appendChild(host);
-    let done = false, pl = null, poll = null;
-    const fin = (v, e) => { if(done) return; done = true; clearInterval(poll); try { pl && pl.destroy(); } catch(_) {} host.remove(); v ? res(v) : rej(e); };
-    const grab = () => { try { const l = pl.getPlaylist && pl.getPlaylist(); if(l && l.length) { fin(l.slice()); return true; } } catch(_) {} return false; };
-    pl = new YT.Player(inner, { width: 320, height: 180, playerVars: { listType: "playlist", list: id, autoplay: 0, mute: 1, rel: 0 },
-      events: {
-        onReady: () => { if(grab()) return; let n = 0;
-          poll = setInterval(() => { if(grab()) return; n++;
-            if(n === 4) try { pl.cuePlaylist({ listType: "playlist", list: id }); } catch(_) {}
-            if(n > 40) fin(null, new Error("playlist came back empty")); }, 250); },
-        onStateChange: grab,
-        onError: () => { if(!grab()) fin(null, new Error("player error")); }
-      } });
-    setTimeout(() => fin(null, new Error("timed out")), 15000);
-  }));
   // a video's title, from YouTube's public oEmbed (falls back to noembed.com, then to "Video 3" and so on)
-  const titleOf = vid => {
+  const metaOf = vid => {
     const u = encodeURIComponent("https://www.youtube.com/watch?v=" + vid);
-    return timeout(fetch("https://www.youtube.com/oembed?format=json&url=" + u).then(r => r.ok ? r.json() : Promise.reject()).then(d => d.title || "")
-      .catch(() => fetch("https://noembed.com/embed?url=" + u).then(r => r.json()).then(d => d.title || "")).catch(() => ""), 6000, "");
+    const pick = d => ({ title: d.title || "", vertical: +d.height > +d.width });
+    return timeout(fetch("https://www.youtube.com/oembed?format=json&url=" + u).then(r => r.ok ? r.json() : Promise.reject()).then(pick)
+      .catch(() => fetch("https://noembed.com/embed?url=" + u).then(r => r.json()).then(pick)).catch(() => ({})), 6000, {});
   };
   // private or deleted videos have no real thumbnail (YouTube sends a tiny grey one), so they are left out
   const hasThumb = vid => timeout(new Promise(r => { const im = new Image();
     im.onload = () => r(im.naturalWidth > 120); im.onerror = () => r(false); im.src = `https://i.ytimg.com/vi/${vid}/mqdefault.jpg`; }), 5000, true);
-  async function keylessPlaylist(id){
-    const ck = "yt-ids-" + id, c = cached(ck); if(c) return c;
-    const ids = [...new Set(await idsFromPlayer(id))];
-    const ok = await Promise.all(ids.map(hasThumb));
-    const out = ids.filter((v, i) => ok[i]).map((v, i) => ({ id: v, title: "", src: embedOf(v), thumb: `https://i.ytimg.com/vi/${v}/hqdefault.jpg`, vertical: false }));
-    if(out.length) cached(ck, out);
-    return out;
-  }
-
   // the playlist's own thumbnail (the one YouTube shows for it); works without a key
   const playlistThumb = id => !id ? Promise.resolve("") : Promise.race([
     fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/playlist?list=" + id))
@@ -113,17 +86,13 @@
       try { const v = await fetchPlaylist(id); if(v.length) return { mode: "list", videos: v }; }
       catch(e){ console.warn("Clients tab: couldn't read the playlist for " + p.client + " with the key (" + e.message + ")."); }
     }
-    if(id){
-      try { const v = await keylessPlaylist(id); if(v.length) return { mode: "list", videos: v }; }
-      catch(e){ console.warn("Clients tab: couldn't list the playlist for " + p.client + " (" + e.message + "). Showing YouTube's playlist player instead."); }
-      return { mode: "embed", src: `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(id)}&rel=0` };
-    }
+    if(id) return { mode: "live", id };
     return { mode: "list", videos: manualVideos(p) };
   })());
   const noAutoplay = u => u.replace(/([?&])autoplay=1(&|$)/, (m, a, b) => b ? a : "").replace(/[?&]$/, "");
   // fill in missing titles one by one, then tell whoever is listening
   const fillTitles = (videos, onTitle) => videos.forEach((v, k) => { if(v.title || !v.id) return;
-    titleOf(v.id).then(t => { if(t){ v.title = t; onTitle(k); } }); });
+    metaOf(v.id).then(m => { if(m.title){ v.title = m.title; v.vertical = !!m.vertical; onTitle(k); } }); });
 
   /* ---------- tabs: Work | Clients, with a pill that glides between them ---------- */
   const tabs = document.createElement("div");
@@ -173,9 +142,11 @@
   const loadCards = () => { if(cardsLoaded) return; cardsLoaded = true;
     P.forEach((p, i) => load(p).then(r => {
       const c = coverEl(i), badge = c.querySelector(".pcount");
-      const n = r.mode === "list" ? r.videos.length : 0;
-      badge.textContent = r.mode === "embed" ? "Playlist" : `${n} video${n === 1 ? "" : "s"}`;
+      const known = r.mode === "live" ? cached("yt-n-" + r.id) : null;
+      const n = r.mode === "list" ? r.videos.length : (known || 0);
+      badge.textContent = r.mode === "list" || known ? `${n} video${n === 1 ? "" : "s"}` : "Playlist";
       badge.hidden = r.mode === "list" && !n;
+      if(r.mode === "live") c.dataset.pl = r.id;
       if(c.classList.contains("loading")){
         if(n && r.videos[0].thumb) setCover(i, r.videos[0].thumb);
         else { c.querySelector(".pph").textContent = (p.client || "")[0] || ""; c.classList.remove("loading"); }
@@ -194,7 +165,8 @@
       <div class="more" id="pmore"><div class="more-in cs" id="pmorein"></div></div>
     </div></dialog>`);
   const dlg = $("pdlg"), btn = $("pmore-btn"), fitX = placeX(dlg);
-  let cur = 0, curV = 0, vids = [], openToken = 0;
+  let cur = 0, curV = 0, vids = [], openToken = 0, live = null;
+  const killLive = () => { if(live){ try { live.destroy(); } catch(e) {} live = null; } };
   const setExpanded = on => {
     dlg.classList.toggle("expanded", on);
     btn.textContent = on ? "Show less" : "Know more about this";
@@ -220,8 +192,16 @@
   const caption = k => { $("pvt").textContent = nameOf(k); $("pvn").textContent = `Video ${k + 1} of ${vids.length}`; };
   const withAutoplay = u => u + (u.includes("?") ? "&" : "?") + "autoplay=1";
   // nothing plays by itself: the first video waits in the player, and a visitor picks what to watch
+  const mark = vi => {
+    curV = vi; const v = vids[vi] || {};
+    $("pvid").classList.toggle("v", !!v.vertical);
+    $("plist").querySelectorAll("button").forEach((b, i) => { b.classList.toggle("on", i === vi); b.setAttribute("aria-current", String(i === vi)); });
+    caption(vi);
+  };
   const play = (vi, start) => {
-    const v = vids[vi]; if(!v) return; curV = vi;
+    const v = vids[vi]; if(!v) return;
+    if(live){ mark(vi); try { live.playVideoAt(vi); } catch(e) {} return; }
+    curV = vi;
     $("pvid").className = "vid" + (v.vertical ? " v" : "");
     mountVideo($("pvid"), v.src ? (start ? withAutoplay(v.src) : v.src) : "", nameOf(vi), "This video can't be played here.");
     $("plist").querySelectorAll("button").forEach((b, i) => { b.classList.toggle("on", i === vi); b.setAttribute("aria-current", String(i === vi)); });
@@ -241,27 +221,77 @@
     $("plist").innerHTML = Array.from({length: 4}, () => `<span class="pthumb sk" aria-hidden="true"></span>`).join("");
     $("pvt").textContent = ""; $("pvn").textContent = ""; $("pcap").hidden = false; curV = 0;
     dlg.showModal(); dlg.scrollTo(0, 0); fitX();
+    killLive();
     load(p).then(r => {
       if(token !== openToken || !dlg.open) return;
+      if(r.mode === "live") return openLive(p, r.id, token);
       if(r.mode === "embed"){
         $("plist").hidden = true; $("pcap").hidden = true;
         mountVideo($("pvid"), r.src, p.client + " playlist");
         return;
       }
-      vids = r.videos;
+      showList(r.videos);
+      if(vids.length) play(0, false);
+      else { mountVideo($("pvid"), "", "", "Videos coming soon."); $("pcap").hidden = true; }
+    });
+  };
+  // the thumbnail strip under the player
+  const showList = list => {
+      vids = list;
       $("plist").innerHTML = vids.map((v, k) => `<button class="pthumb" style="--i:${k};${bg(v.thumb)}" data-v="${k}" aria-label="Play ${esc(nameOf(k))}" title="${esc(nameOf(k))}"><span>${v.thumb ? "" : k + 1}</span></button>`).join("");
       $("plist").classList.add("in");
       $("plist").hidden = vids.length < 2;
-      if(vids.length) play(0, false);
-      else { mountVideo($("pvid"), "", "", "Videos coming soon."); $("pcap").hidden = true; }
-      const list = vids;
       fillTitles(list, k => {
         if(list !== vids) return;
         const b = $("plist").querySelector(`[data-v="${k}"]`);
         if(b){ b.title = nameOf(k); b.setAttribute("aria-label", "Play " + nameOf(k)); }
-        if(k === curV) caption(k);
+        if(k === curV){ caption(k); $("pvid").classList.toggle("v", !!vids[k].vertical); }
       });
-    });
+  };
+  /* No key: the popup's player loads the whole playlist (visible, so the browser doesn't pause it),
+     tells us which videos are in it, and the strip of thumbnails underneath switches between them. */
+  const openLive = (p, id, token) => {
+    const box = $("pvid"), fallback = () => {
+      if(token !== openToken || !dlg.open) return;
+      killLive(); $("plist").hidden = true; $("pcap").hidden = true;
+      mountVideo(box, `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(id)}&rel=0`, p.client + " playlist");
+    };
+    loadYT().then(YT => {
+      if(token !== openToken || !dlg.open) return;
+      box.className = "vid";
+      box.innerHTML = `<div class="skel" aria-hidden="true"><i class="sk-play"></i><i class="sk-bar"></i><i class="sk-bar s"></i></div><div class="ythost"></div>`;
+      let got = false, tries = 0, poll = null;
+      const grab = () => {
+        if(got || !live || token !== openToken) return got;
+        let l = null; try { l = live.getPlaylist && live.getPlaylist(); } catch(e) {}
+        if(!l || !l.length) return false;
+        got = true; clearInterval(poll);
+        const list = [...new Set(l)].map(v => ({ id: v, title: "", src: embedOf(v), thumb: `https://i.ytimg.com/vi/${v}/hqdefault.jpg`, vertical: false }));
+        cached("yt-n-" + id, list.length);
+        const badge = pgrid.querySelector(`.pcover[data-pl="${id}"] .pcount`);
+        if(badge){ badge.textContent = `${list.length} video${list.length === 1 ? "" : "s"}`; badge.hidden = false; }
+        showList(list); mark(0);
+        return true;
+      };
+      live = new YT.Player(box.querySelector(".ythost"), {
+        width: "100%", height: "100%",
+        playerVars: { listType: "playlist", list: id, rel: 0, playsinline: 1, modestbranding: 1 },
+        events: {
+          onReady: () => {
+            setTimeout(() => box.classList.add("ready"), 300);
+            if(grab()) return;
+            poll = setInterval(() => { if(grab()) return;
+              if(++tries > 40){ clearInterval(poll); $("plist").hidden = true; $("pcap").hidden = true; } }, 250);
+          },
+          onStateChange: () => {
+            if(!grab()) return;
+            let k = -1; try { k = live.getPlaylistIndex(); } catch(e) {}
+            if(k >= 0 && k < vids.length && k !== curV) mark(k);
+          },
+          onError: () => { if(!got) fallback(); }
+        }
+      });
+    }).catch(fallback);
   };
   pgrid.addEventListener("click", e => { const c = e.target.closest(".pcard"); if(c) open(+c.dataset.i); });
   $("plist").addEventListener("click", e => { const b = e.target.closest("button"); if(b) play(+b.dataset.v, true); });
@@ -276,7 +306,7 @@
   $("pclose").onclick = () => closePop(dlg);
   dlg.addEventListener("click", e => { if(e.target === dlg) closePop(dlg); });
   dlg.addEventListener("cancel", e => { e.preventDefault(); closePop(dlg); });
-  dlg.addEventListener("close", () => { openToken++; $("pvid").innerHTML = ""; setExpanded(false); });
+  dlg.addEventListener("close", () => { openToken++; killLive(); $("pvid").innerHTML = ""; setExpanded(false); });
 
   select(/^#(projects|clients)$/.test(location.hash) ? "projects" : "work", true);
   requestAnimationFrame(() => requestAnimationFrame(() => tabs.classList.add("ready")));

@@ -2,14 +2,14 @@
    when it comes near, then spring back. Used by every page, including the landing page.
    STRENGTH: how far a button follows the mouse (0.2 = 20% of the distance). MAX: the most it moves, in pixels. */
 (function(){
-  const STRENGTH = 0.22, MAX = 7, REACH = 26;
+  const STRENGTH = 0.08, MAX = 3, REACH = 12;   // kept subtle: a gentle nudge, not a pull
   const TARGETS = ".glow-btn,.btn,.filters button,.x,.xclose,nav a,.ul-link,.social a";
   if(!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
   if(matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   if(window.__fxMagnetic) return; window.__fxMagnetic = true;
 
   const css = document.createElement("style");
-  css.textContent = ".fx-mag{transition:translate .5s cubic-bezier(.2,.9,.3,1.3)}.fx-mag.fx-on{transition:translate .12s linear}";
+  css.textContent = ".fx-mag{transition:translate .45s cubic-bezier(.2,.7,.3,1)}.fx-mag.fx-on{transition:translate .2s ease-out}";
   document.head.appendChild(css);
 
   let cur = null;

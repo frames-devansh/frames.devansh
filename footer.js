@@ -24,6 +24,7 @@
     "#foot,#root footer:not(.fdf){display:none!important}" +
     ".fdf{position:relative;z-index:20;background:#0c0d11;color:#e9ecf2;border-top:1px solid rgba(255,255,255,.08);font:400 15px/1.5 Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" +
     ".fdf *{box-sizing:border-box}" +
+    ".fdf.fdf-clear{background:transparent;border-top-color:rgba(255,255,255,.1)}" +
     ".fdf a{color:inherit;text-decoration:none}" +
     ".fdf-in{max-width:1240px;margin:0 auto;padding:64px clamp(20px,5vw,48px) 28px}" +
     ".fdf-top{display:flex;align-items:center;justify-content:space-between;gap:32px;flex-wrap:wrap}" +
@@ -99,6 +100,7 @@
     if (document.querySelector("footer.fdf")) return;
     var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
     var f = document.createElement("footer"); f.className = "fdf"; f.innerHTML = html;
+    if (document.getElementById("root")) f.classList.add("fdf-clear");   // home page: let the 3D scene show through
     document.body.appendChild(f);
   };
   if (document.body) add(); else document.addEventListener("DOMContentLoaded", add);

@@ -50,3 +50,17 @@ a.ct-v:hover, a.ct-v:focus-visible { background-size: 100% 1px; color: #fff; }
   .ct { grid-template-columns: minmax(0, 1fr); gap: 48px; }
   .ct-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
+
+/* Contact page: room between the "Send by email" button and the footer */
+.ct { padding-bottom: 96px; }
+
+/* Hover glows: half the size of before, colour 5% brighter (lightness 0.62 -> 0.651) */
+:root { --glow: oklch(0.651 0.17 260); }
+.btn:hover, .filters button:hover, .x:hover { box-shadow: 0 0 25px 0 var(--glow) !important; }
+.info-actions .btn:hover, .info-actions .btn:focus-visible,
+.vcap .btn:hover, .vcap .btn:focus-visible { box-shadow: 0 0 15px -2.5px var(--glow) !important; }
+.card:hover .th, .card:focus-visible .th,
+.pcard:hover .pcover, .pcard:focus-visible .pcover { box-shadow: 0 0 19px -4px var(--glow) !important; }
+.xclose:hover, .xclose:focus-visible { box-shadow: 0 0 13px -2px var(--glow) !important; }
+.glow-btn:hover { box-shadow: 0 0 25px 0 var(--glow) !important; }
+.fdf-ic:hover, .fdf-ic:focus-visible { box-shadow: 0 0 14px -2px var(--glow) !important; }

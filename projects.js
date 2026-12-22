@@ -189,10 +189,37 @@
   };
   const skelOnly = box => { box.className = "vid"; box.innerHTML = `<div class="skel" aria-hidden="true"><i class="sk-play"></i><i class="sk-bar"></i><i class="sk-bar s"></i></div>`; };
   const nameOf = k => vids[k].title || `Video ${k + 1}`;
-  const caption = k => { $("pvt").textContent = nameOf(k); $("pvn").textContent = `Video ${k + 1} of ${vids.length}`; };
+  const watchUrl = k => vids[k] && vids[k].id ? `https://www.youtube.com/watch?v=${encodeURIComponent(vids[k].id)}` : "";
+  const caption = k => {
+    $("pvt").textContent = nameOf(k); $("pvn").textContent = `Video ${k + 1} of ${vids.length}`;
+    const u = watchUrl(k); if (!u) return;
+    const a = document.createElement("a"); a.className = "ytlink"; a.href = u; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "Watch on YouTube \u2197"; $("pvn").appendChild(a);
+  };
+  // when YouTube refuses to play a video here, say why and offer it on YouTube instead
+  const YT_WHY = {
+    2: "This video link isn't valid.",
+    5: "This video can't play in this browser.",
+    100: "This video is private or has been removed on YouTube.",
+    101: "This video's YouTube settings don't allow it to play on other websites. This often happens when it uses copyrighted music.",
+    150: "This video's YouTube settings don't allow it to play on other websites. This often happens when it uses copyrighted music.",
+    153: "YouTube couldn't confirm which website is asking to play this video."
+  };
+  const showYtError = (code, k) => {
+    const box = $("pvid"); clearYtError();
+    const d = document.createElement("div"); d.className = "yterr"; d.setAttribute("role", "alert");
+    const p = document.createElement("p"); p.textContent = YT_WHY[code] || "YouTube couldn't play this video here.";
+    const sm = document.createElement("small"); sm.textContent = "YouTube error " + code;
+    d.append(p, sm);
+    const u = watchUrl(k); if (u) { const a = document.createElement("a"); a.className = "btn"; a.href = u; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Watch on YouTube"; d.appendChild(a); }
+    box.appendChild(d);
+    console.warn("Clients popup: YouTube error " + code + " for video " + ((vids[k] || {}).id || "?") + ". " + (YT_WHY[code] || ""));
+  };
+  const clearYtError = () => { const e = $("pvid").querySelector(".yterr"); if (e) e.remove(); };
   const withAutoplay = u => u + (u.includes("?") ? "&" : "?") + "autoplay=1";
   // nothing plays by itself: the first video waits in the player, and a visitor picks what to watch
   const mark = vi => {
+    clearYtError();
     curV = vi; const v = vids[vi] || {};
     $("pvid").classList.toggle("v", !!v.vertical);
     $("plist").querySelectorAll("button").forEach((b, i) => { b.classList.toggle("on", i === vi); b.setAttribute("aria-current", String(i === vi)); });
@@ -283,12 +310,19 @@
             poll = setInterval(() => { if(grab()) return;
               if(++tries > 40){ clearInterval(poll); $("plist").hidden = true; $("pcap").hidden = true; } }, 250);
           },
-          onStateChange: () => {
+          onStateChange: e => {
+            if(e && e.data === 1) clearYtError();      // playing
             if(!grab()) return;
             let k = -1; try { k = live.getPlaylistIndex(); } catch(e) {}
             if(k >= 0 && k < vids.length && k !== curV) mark(k);
           },
-          onError: () => { if(!got) fallback(); }
+          onError: e => {
+            const code = e && e.data;
+            if(!got && code !== 100 && code !== 101 && code !== 150) return fallback();
+            let k = curV; try { const i = live.getPlaylistIndex(); if(i >= 0) k = i; } catch(err) {}
+            if(got && k !== curV) mark(k);
+            showYtError(code, k);
+          }
         }
       });
     }).catch(fallback);

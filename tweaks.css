@@ -1,0 +1,28 @@
+/* frames.devansh: calmer accents.
+   Blue glows now appear only when you hover over (or tab to) something you can click. */
+
+/* inner pages (Work, About, Contact): buttons, filters, tabs, popups */
+.btn:not(:hover):not(:focus-visible),
+.filters button:not(:hover):not(:focus-visible),
+.x:not(:hover):not(:focus-visible) { box-shadow: none !important; }
+.filters button[aria-pressed=true]:not(:hover):not(:focus-visible) { box-shadow: none !important; }
+.tpill { box-shadow: none !important; }
+.pthumb.on, #pdlg .pthumb.on { box-shadow: none !important; }
+dialog { box-shadow: 0 30px 90px -20px rgba(0, 0, 0, .75) !important; }
+
+/* home page: buttons and the intro photo (no glow, no blue edge) */
+.glow-btn:not(:hover):not(:focus-visible) { box-shadow: none !important; }
+.glass-card { box-shadow: none !important; }
+#root img[class*="aspect-[4/5]"] { box-shadow: none !important; border-color: rgba(255, 255, 255, .10) !important; }
+
+/* custom cursor and scrollbar: no halo */
+.fx-cursor svg { filter: none !important; }
+.fx-sb .th { box-shadow: none !important; }
+
+/* Clients popup: "Watch on YouTube" link and the message shown when YouTube won't play a video here */
+.ytlink { margin-left: 14px; color: #8d94a3; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.ytlink:hover, .ytlink:focus-visible { color: #fff; }
+.yterr { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; background: #0d0e12; }
+.yterr p { margin: 0; max-width: 36ch; color: #e9ecf2; font-size: 15px; line-height: 1.5; }
+.yterr small { color: #8d94a3; font-size: 12px; letter-spacing: .08em; }
+.yterr .btn { margin-top: 6px; }
